@@ -4,8 +4,7 @@
 
 Restaurant Calculator lets small food businesses create bills in a few taps, print receipts, and keep track of daily and monthly sales. The whole application is a single HTML file, and all data is stored locally on the user's own device.
 
-> **Live demo:** _add your Netlify link here_
-
+> **Live demo:** https://restaurantcalc.netlify.app/
 ---
 
 ## Features
