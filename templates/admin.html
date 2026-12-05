@@ -7,6 +7,7 @@
 {% for u in users %}<tr class="{{ '' if u.active else 'off' }}"><td><b>{{ u.emp_id }}</b></td><td>{{ u.name }}</td><td><span class="tag">{{ u.role }}</span></td>
 <td>{% if u.mname %}{{ u.mname }} ({{ u.memp }}){% else %}—{% endif %}</td><td>{% if u.last_login %}<time data-u="{{ u.last_login }}">{{ u.last_login }}</time>{% else %}—{% endif %}</td><td>{{ 'Active' if u.active else 'Disabled' }}</td>
 <td>
+<form class="i" method="post" action="/admin/users/{{ u.id }}/emp_id"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="emp_id" type="text" placeholder="New ID" maxlength="30" required><button class="b2">Set ID</button></form>
 <form class="i" method="post" action="/admin/users/{{ u.id }}/password"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" type="password" placeholder="New password" minlength="8" required><button class="b2">Reset</button></form>
 {% if u.role != 'admin' %}
 <form class="i" method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="b2">{{ 'Disable' if u.active else 'Enable' }}</button></form>
