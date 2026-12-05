@@ -1,0 +1,25 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin Panel</title><style>{{ css|safe }}</style></head><body>
+<div class="top"><b>🍽 Admin Panel</b><span>{{ me.name }} · Admin ID: <b>{{ me.emp_id }}</b></span>
+<span><a class="btn b2" href="/">Calculator</a> <form method="post" action="/logout" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="b2">Logout</button></form></span></div>
+<div class="w">{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+<div class="card"><h2>ব্যবহারকারী ও আইডি / Users &amp; IDs</h2><table><tr><th>ID (লগইন)</th><th>নাম</th><th>Role</th><th>ম্যানেজার (ID)</th><th>Last login</th><th>Status</th><th>Actions</th></tr>
+{% for u in users %}<tr class="{{ '' if u.active else 'off' }}"><td><b>{{ u.emp_id }}</b></td><td>{{ u.name }}</td><td><span class="tag">{{ u.role }}</span></td>
+<td>{% if u.mname %}{{ u.mname }} ({{ u.memp }}){% else %}—{% endif %}</td><td>{% if u.last_login %}<time data-u="{{ u.last_login }}">{{ u.last_login }}</time>{% else %}—{% endif %}</td><td>{{ 'Active' if u.active else 'Disabled' }}</td>
+<td>{% if u.role != 'admin' %}<form class="i" method="post" action="/admin/users/{{ u.id }}/password"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" type="password" placeholder="New password" minlength="8" required><button class="b2">Reset</button></form>
+<form class="i" method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="b2">{{ 'Disable' if u.active else 'Enable' }}</button></form>
+<form class="i" method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Delete {{ u.emp_id }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bd">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table>
+<h2 style="margin-top:16px">নতুন ইউজার / New user</h2><form method="post" action="/admin/users/create" class="g" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div><label>নাম</label><input name="name" required></div><div><label>ID (ফাঁকা = অটো)</label><input name="emp_id" placeholder="EMP-001"></div>
+<div><label>Role</label><select name="role"><option value="employee">employee</option><option value="manager">manager</option></select></div>
+<div><label>ম্যানেজার (employee-এর জন্য)</label><select name="manager_id"><option value="">—</option>{% for u in users if u.role == 'manager' %}<option value="{{ u.id }}">{{ u.name }} ({{ u.emp_id }})</option>{% endfor %}</select></div>
+<div><label>Password (min 8)</label><input name="password" type="password" minlength="8" required></div><button>Create</button></form></div>
+<div class="card"><h2>কে কত বিল করেছে / Sales by user</h2><table><tr><th>User</th><th>Bills</th><th>Total</th></tr>
+{% for s in summ %}<tr><td>{{ s.user_label }}</td><td>{{ s.n }}</td><td>{{ s.cur }} {{ '%.2f'|format(s.s) }}</td></tr>{% else %}<tr><td>No bills yet</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>বিল তালিকা / Bills</h2><form method="get" class="g" style="margin-bottom:10px"><div><label>User</label><select name="u"><option value="">All</option>{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if uid == u.id }}>{{ u.name }} ({{ u.emp_id }})</option>{% endfor %}</select></div>
+<div><label>Date (UTC)</label><input type="date" name="d" value="{{ day }}"></div><button>Filter</button></form>
+<table><tr><th>Time</th><th>Bill</th><th>Table</th><th>Total</th><th>Pay</th><th>Created by</th></tr>
+{% for b in bills %}<tr><td><time data-u="{{ b.created_at }}">{{ b.created_at }}</time></td><td>#{{ b.no }}</td><td>{{ b.tbl }}</td><td>{{ b.cur }} {{ '%.2f'|format(b.total) }}</td><td>{{ b.pay }}</td><td>{{ b.user_label }}</td></tr>{% else %}<tr><td>No bills</td></tr>{% endfor %}</table></div>
+<div class="card"><h2>লগইন ও অ্যাক্টিভিটি লগ / Activity log</h2><table><tr><th>Time</th><th>User</th><th>Event</th><th>Detail</th><th>IP</th></tr>
+{% for a in acts %}<tr><td><time data-u="{{ a.ts }}">{{ a.ts }}</time></td><td>{{ a.name or '' }} {{ a.emp_id or '' }}</td><td><span class="tag">{{ a.event }}</span></td><td>{{ a.detail or '' }}</td><td>{{ a.ip }}</td></tr>{% endfor %}</table></div></div>
+<script>document.querySelectorAll('time[data-u]').forEach(t=>{const d=new Date(t.dataset.u.replace(' ','T')+'Z');if(!isNaN(d))t.textContent=d.toLocaleString()})</script></body></html>

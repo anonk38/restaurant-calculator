@@ -1,0 +1,9 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ 'Admin' if admin else 'Staff' }} Login — Restaurant Calculator</title><style>{{ css|safe }}</style></head><body class="c">
+<div><form method="post" class="box" autocomplete="off"><h1>🍽 Restaurant Calculator</h1>
+<p class="m">{{ 'অ্যাডমিন লগইন / Admin login' if admin else 'স্টাফ লগইন / Staff login' }}</p>
+{% if err %}<div class="err">{{ err }}</div>{% endif %}
+<label>এমপ্লয়ি আইডি / Employee ID</label><input name="emp_id" required autofocus autocapitalize="characters">
+<label>পাসওয়ার্ড / Password</label><input name="password" type="password" required>
+<button>লগইন / Login</button></form>
+<footer>{% if admin %}<a href="/login">← Staff login</a>{% else %}<a href="/admin/login">Admin</a>{% endif %}</footer></div></body></html>
