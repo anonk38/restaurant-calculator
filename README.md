@@ -97,7 +97,7 @@ All data is in `data/restaurant.db` and is excluded from Git. Download it regula
 
 ## License
 
-Add your license here (for example MIT), or keep the code private.
+MIT License 
 
 
 # Restaurant Calculator (Flask + SQLite)
