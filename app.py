@@ -85,7 +85,7 @@ def locked(emp):
     return db().execute(q + 'emp_id=?', (emp,)).fetchone()['c'] >= 5 or db().execute(q + 'ip=?', (ip(),)).fetchone()['c'] >= 20
 
 def do_login(admin_page):
-    emp = (request.form.get('emp_id') or '').strip().upper()[:40]; pw = request.form.get('password') or ''
+    emp = (request.form.get('emp_id') or '').strip()[:40]; pw = request.form.get('password') or ''
     if locked(emp): return 'অনেকবার ভুল হয়েছে, ১০ মিনিট পরে চেষ্টা করুন / Too many attempts, try again in 10 minutes'
     u = db().execute('SELECT * FROM users WHERE emp_id=?', (emp,)).fetchone()
     ok = u and u['active'] and check_password_hash(u['pw_hash'], pw) and ((u['role'] == 'admin') == admin_page)
@@ -197,7 +197,7 @@ def back(m): return redirect('/admin?msg=' + m)
 def u_create():
     f = request.form; role = f.get('role'); name = f.get('name', '').strip()[:80]; pw = f.get('password', '')
     if role not in ('manager', 'employee') or not name or len(pw) < 8: return back('Invalid input (password min 8 chars)')
-    eid = (f.get('emp_id') or '').strip().upper()[:30]
+    eid = (f.get('emp_id') or '').strip()[:30]
     if not eid:
         pre = 'MGR' if role == 'manager' else 'EMP'; n = db().execute('SELECT COUNT(*) c FROM users WHERE role=?', (role,)).fetchone()['c'] + 1
         while db().execute('SELECT 1 FROM users WHERE emp_id=?', ('%s-%03d' % (pre, n),)).fetchone(): n += 1
@@ -207,17 +207,20 @@ def u_create():
         db().execute('INSERT INTO users(emp_id,name,role,manager_id,pw_hash) VALUES(?,?,?,?,?)', (eid, name, role, mid, generate_password_hash(pw))); db().commit()
     except sqlite3.IntegrityError: return back('That ID already exists')
     log('user_created', me()['id'], me()['emp_id'], eid); return back('Created ' + eid)
+
 @app.post('/admin/users/<int:i>/<act>')
 @need('admin')
 def u_act(i, act):
     u = db().execute('SELECT * FROM users WHERE id=?', (i,)).fetchone()
-    if not u or u['id'] == me()['id'] or u['role'] == 'admin': return back('Not allowed')
-    if act == 'toggle': db().execute('UPDATE users SET active=1-active WHERE id=?', (i,))
-    elif act == 'delete': db().execute('DELETE FROM users WHERE id=?', (i,))
-    elif act == 'password':
+    if not u: return back('Not allowed')
+    if act == 'password':
         pw = request.form.get('password', '')
         if len(pw) < 8: return back('Password min 8 chars')
         db().execute('UPDATE users SET pw_hash=? WHERE id=?', (generate_password_hash(pw), i))
+    elif u['id'] == me()['id'] or u['role'] == 'admin':
+        return back('Not allowed')
+    elif act == 'toggle': db().execute('UPDATE users SET active=1-active WHERE id=?', (i,))
+    elif act == 'delete': db().execute('DELETE FROM users WHERE id=?', (i,))
     else: abort(404)
     db().commit(); log('user_' + act, me()['id'], me()['emp_id'], u['emp_id']); return back('Done: ' + act + ' ' + u['emp_id'])
 
