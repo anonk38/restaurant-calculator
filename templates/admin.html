@@ -3,6 +3,16 @@
 <div class="top"><b>🍽 Admin Panel</b><span>{{ me.name }} · Admin ID: <b>{{ me.emp_id }}</b></span>
 <span><a class="btn b2" href="/">Calculator</a> <form method="post" action="/logout" style="display:inline"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="b2">Logout</button></form></span></div>
 <div class="w">{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+
+<div class="card"><h2>ডেটাবেজ ব্যাকআপ ও রিস্টোর / Backup & Restore</h2>
+<div style="display:flex; gap:15px; align-items:center; flex-wrap:wrap">
+<a href="/admin/backup/download" class="btn" style="background:#10B981; color:#000; text-decoration:none">Download Backup (.db)</a>
+<form method="post" action="/admin/backup/import" enctype="multipart/form-data" class="i" style="border-left:1px solid #34291f; padding-left:15px">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="file" name="file" accept=".db,.sqlite" required style="width:14rem; background:#14100d; color:#f3ebe3">
+<button class="bd" onclick="return confirm('সতর্কতা: বর্তমান ডেটাবেজ পুরোপুরি মুছে গিয়ে ব্যাকআপ ফাইলের ডেটা বসে যাবে। আপনি কি নিশ্চিত?')">Import Backup</button>
+</form></div></div>
+
 <div class="card"><h2>ব্যবহারকারী ও আইডি / Users &amp; IDs</h2><table><tr><th>ID (লগইন)</th><th>নাম</th><th>Role</th><th>ম্যানেজার (ID)</th><th>Last login</th><th>Status</th><th>Actions</th></tr>
 {% for u in users %}<tr class="{{ '' if u.active else 'off' }}"><td><b>{{ u.emp_id }}</b></td><td>{{ u.name }}</td><td><span class="tag">{{ u.role }}</span></td>
 <td>{% if u.mname %}{{ u.mname }} ({{ u.memp }}){% else %}—{% endif %}</td><td>{% if u.last_login %}<time data-u="{{ u.last_login }}">{{ u.last_login }}</time>{% else %}—{% endif %}</td><td>{{ 'Active' if u.active else 'Disabled' }}</td>
