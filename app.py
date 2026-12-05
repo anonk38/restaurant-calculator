@@ -1,6 +1,6 @@
 import os, json, sqlite3, secrets, functools
 from datetime import timedelta
-from flask import Flask, g, request, session, redirect, render_template, jsonify, Response, abort
+from flask import Flask, g, request, session, redirect, render_template, jsonify, Response, abort, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
 from markupsafe import escape
 
@@ -207,6 +207,24 @@ def u_create():
         db().execute('INSERT INTO users(emp_id,name,role,manager_id,pw_hash) VALUES(?,?,?,?,?)', (eid, name, role, mid, generate_password_hash(pw))); db().commit()
     except sqlite3.IntegrityError: return back('That ID already exists')
     log('user_created', me()['id'], me()['emp_id'], eid); return back('Created ' + eid)
+
+@app.route('/admin/backup/download')
+@need('admin')
+def backup_download():
+    return send_file(DB, as_attachment=True, download_name='restaurant_backup.db')
+
+@app.post('/admin/backup/import')
+@need('admin')
+def backup_import():
+    f = request.files.get('file')
+    if not f or not f.filename: return back('No file selected')
+    try:
+        if 'db' in g: g.db.close(); g.pop('db')
+        f.save(DB)
+        log('backup_imported', me()['id'], me()['emp_id'], 'Database restored from backup')
+        return back('Backup imported successfully!')
+    except Exception as e:
+        return back('Failed to import backup: ' + str(e))
 
 @app.post('/admin/users/<int:i>/<act>')
 @need('admin')
