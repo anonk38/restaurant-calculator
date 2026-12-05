@@ -1,9 +1,54 @@
 <!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ 'Admin' if admin else 'Staff' }} Login — Restaurant Calculator</title><style>{{ css|safe }}</style></head><body class="c">
-<div><form method="post" class="box" autocomplete="off"><h1>🍽 Restaurant Calculator</h1>
-<p class="m">{{ 'অ্যাডমিন লগইন / Admin login' if admin else 'স্টাফ লগইন / Staff login' }}</p>
-{% if err %}<div class="err">{{ err }}</div>{% endif %}
-<label>এমপ্লয়ি আইডি / Employee ID</label><input name="emp_id" required autofocus autocapitalize="characters">
-<label>পাসওয়ার্ড / Password</label><input name="password" type="password" required>
-<button>লগইন / Login</button></form>
-<footer>{% if admin %}<a href="/login">← Staff login</a>{% else %}<a href="/admin/login">Admin</a>{% endif %}</footer></div></body></html>
+<title>{{ 'Admin Login' if admin else 'Staff Login' }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>{{ css|safe }}</style></head><body>
+<div class="c">
+  <form class="box" method="post" autocomplete="off">
+    <div class="login-head">
+      <div class="login-ico">
+        {% if admin %}
+        <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        {% else %}
+        <svg class="ico-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        {% endif %}
+      </div>
+      <h1>{{ 'অ্যাডমিন লগইন / Admin' if admin else 'স্টাফ লগইন / Staff Login' }}</h1>
+    </div>
+    <p class="m">{{ 'সিস্টেম কন্ট্রোল ও ড্যাশবোর্ডে প্রবেশ করুন' if admin else 'ক্যালকুলেটর ও বিলিং প্যানেলে প্রবেশ করুন' }}</p>
+
+    {% if err %}
+    <div class="err">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span>{{ err }}</span>
+    </div>
+    {% endif %}
+
+    <label>ইউজার আইডি / User ID</label>
+    <input name="emp_id" placeholder="{{ 'যেমন: Anon' if admin else 'যেমন: EMP-001' }}" required autofocus>
+
+    <label>পাসওয়ার্ড / Password</label>
+    <input name="password" type="password" placeholder="••••••••" required>
+
+    <button type="submit">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+      <span>লগইন করুন / Sign In</span>
+    </button>
+
+    <footer>
+      {% if admin %}
+      <a href="/login">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+        <span>স্টাফ লগইন পেজে যান / Staff Login</span>
+      </a>
+      {% else %}
+      <a href="/admin/login">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>অ্যাডমিন প্যানেল লগইন / Admin Login</span>
+      </a>
+      {% endif %}
+    </footer>
+  </form>
+</div>
+</body></html>
