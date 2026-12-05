@@ -1,0 +1,225 @@
+import os, json, sqlite3, secrets, functools
+from datetime import timedelta
+from flask import Flask, g, request, session, redirect, render_template, jsonify, Response, abort
+from werkzeug.security import generate_password_hash, check_password_hash
+from markupsafe import escape
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB = os.environ.get('DB_PATH', os.path.join(BASE, 'data', 'restaurant.db'))
+CURS = ('BDT', 'USD', 'GBP')
+
+def _key():
+    if os.environ.get('SECRET_KEY'): return os.environ['SECRET_KEY']
+    p = os.path.join(BASE, 'data', 'secret.key'); os.makedirs(os.path.dirname(p), exist_ok=True)
+    if not os.path.exists(p):
+        open(p, 'w').write(secrets.token_hex(32))
+        try: os.chmod(p, 0o600)
+        except OSError: pass
+    return open(p).read().strip()
+
+app = Flask(__name__)
+app.secret_key = _key()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=os.environ.get('INSECURE_COOKIES') != '1',   # INSECURE_COOKIES=1 only for local http testing
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30), MAX_CONTENT_LENGTH=1 << 20)
+
+def init_db():
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    c = sqlite3.connect(DB); c.executescript(open(os.path.join(BASE, 'schema.sql')).read()); c.commit(); c.close()
+init_db()
+
+def db():
+    if 'db' not in g:
+        g.db = sqlite3.connect(DB); g.db.row_factory = sqlite3.Row; g.db.execute('PRAGMA foreign_keys=ON')
+    return g.db
+@app.teardown_appcontext
+def _close(e):
+    d = g.pop('db', None)
+    if d: d.close()
+
+CSS = """*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Hind Siliguri',sans-serif;background:#14100d;color:#f3ebe3;line-height:1.45}
+.c{display:grid;place-items:center;min-height:100vh;padding:14px}.box{background:#1d1713;border:1px solid #34291f;border-radius:14px;padding:24px;width:100%;max-width:380px}
+h1{font-size:1.25rem;margin:0 0 4px}h2{font-size:1.05rem;margin:0 0 10px}.m{color:#9a8b7e;margin:0 0 14px}label{display:block;font-size:.8rem;color:#9a8b7e;margin:10px 0 3px}
+input,select{width:100%;padding:.55rem .65rem;border-radius:8px;border:1px solid #34291f;background:#14100d;color:#f3ebe3;font:inherit}
+button,.btn{background:#e8560c;color:#fff;border:0;border-radius:9px;padding:.55rem .9rem;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+.box button{width:100%;margin-top:14px}.b2{background:#261e18;border:1px solid #34291f}.bd{background:#7f1d1d}.err,.msg{padding:.5rem .7rem;border-radius:8px;margin:8px 0;background:rgba(239,68,68,.15);color:#fca5a5}.msg{background:rgba(62,207,142,.12);color:#86efac}
+footer{text-align:center;margin-top:16px;font-size:.78rem}footer a{color:#9a8b7e}.w{max-width:1250px;margin:0 auto;padding:14px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#e8560c;padding:.7rem 1rem}
+.card{background:#1d1713;border:1px solid #34291f;border-radius:12px;padding:14px;margin-bottom:14px;overflow:auto}table{width:100%;border-collapse:collapse;font-size:.88rem}th{text-align:left;color:#9a8b7e;font-weight:500;padding:5px 7px;white-space:nowrap}
+td{padding:5px 7px;border-top:1px solid #34291f;vertical-align:middle}.g{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}form.i{display:inline-flex;gap:4px}form.i input{width:9rem;padding:.3rem .5rem}
+.tag{padding:1px 8px;border-radius:99px;background:#261e18;border:1px solid #34291f;font-size:.78rem}.off{opacity:.5}"""
+@app.context_processor
+def _ctx(): return dict(css=CSS, csrf=session.get('csrf', ''))
+
+@app.after_request
+def _hdr(r):
+    r.headers.update({'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
+        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'"})
+    return r
+
+def ip(): return (request.headers.get('X-Forwarded-For') or request.remote_addr or '').split(',')[0].strip()
+def log(ev, uid=None, emp=None, detail=None):
+    db().execute('INSERT INTO activity(user_id,emp_id,event,ip,detail) VALUES(?,?,?,?,?)', (uid, emp, ev, ip(), detail)); db().commit()
+def me():
+    if 'uid' not in session: return None
+    if 'me' not in g: g.me = db().execute('SELECT * FROM users WHERE id=? AND active=1', (session['uid'],)).fetchone()
+    return g.me
+
+def need(*roles, api=False):
+    def deco(f):
+        @functools.wraps(f)
+        def w(*a, **k):
+            u = me()
+            if not u:
+                session.clear()
+                return (jsonify(error='login required'), 401) if api else redirect('/admin/login' if request.path.startswith('/admin') else '/login')
+            if roles and u['role'] not in roles: return (jsonify(error='forbidden'), 403) if api else abort(403)
+            if request.method == 'POST':
+                t = request.headers.get('X-CSRF-Token') or request.form.get('csrf') or ''
+                if not secrets.compare_digest(t, session.get('csrf', '')): return (jsonify(error='bad csrf'), 400) if api else abort(400)
+            return f(*a, **k)
+        return w
+    return deco
+
+def locked(emp):
+    q = "SELECT COUNT(*) c FROM activity WHERE event='login_failed' AND ts>datetime('now','-10 minutes') AND "
+    return db().execute(q + 'emp_id=?', (emp,)).fetchone()['c'] >= 5 or db().execute(q + 'ip=?', (ip(),)).fetchone()['c'] >= 20
+
+def do_login(admin_page):
+    emp = (request.form.get('emp_id') or '').strip().upper()[:40]; pw = request.form.get('password') or ''
+    if locked(emp): return 'অনেকবার ভুল হয়েছে, ১০ মিনিট পরে চেষ্টা করুন / Too many attempts, try again in 10 minutes'
+    u = db().execute('SELECT * FROM users WHERE emp_id=?', (emp,)).fetchone()
+    ok = u and u['active'] and check_password_hash(u['pw_hash'], pw) and ((u['role'] == 'admin') == admin_page)
+    if not ok:
+        log('login_failed', u['id'] if u else None, emp); return 'আইডি বা পাসওয়ার্ড ভুল / Wrong ID or password'
+    session.clear(); session.permanent = True; session['uid'] = u['id']; session['csrf'] = secrets.token_hex(16)
+    db().execute("UPDATE users SET last_login=datetime('now') WHERE id=?", (u['id'],)); log('login', u['id'], emp)
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    err = do_login(False) if request.method == 'POST' else None
+    if request.method == 'POST' and not err: return redirect('/')
+    return render_template('login.html', admin=False, err=err)
+@app.route('/admin/login', methods=['GET', 'POST'])
+def admin_login():
+    err = do_login(True) if request.method == 'POST' else None
+    if request.method == 'POST' and not err: return redirect('/admin')
+    return render_template('login.html', admin=True, err=err)
+@app.post('/logout')
+@need()
+def logout():
+    u = me(); log('logout', u['id'], u['emp_id']); adm = u['role'] == 'admin'; session.clear()
+    return redirect('/admin/login' if adm else '/login')
+
+# ---------- main calculator ----------
+SHELL = open(os.path.join(BASE, 'templates', 'app_shell.html'), encoding='utf-8').read()
+@app.route('/')
+@need()
+def index():
+    u = me(); d = db()
+    kv = {r['key']: json.loads(r['value']) for r in d.execute('SELECT * FROM kv')}
+    emp = u['role'] == 'employee'
+    rows = d.execute('SELECT data,user_label FROM bills' + (' WHERE user_id=?' if emp else '') + ' ORDER BY id DESC LIMIT 5000', (u['id'],) if emp else ()).fetchall()
+    bills = []
+    for r in rows:
+        b = json.loads(r['data']); b['by'] = r['user_label']; bills.append(b)
+    data = {'settings': kv.get('rc_settings'), 'menu': kv.get('rc_menu'), 'bills': bills, 'cnt': d.execute('SELECT COALESCE(MAX(no),0) m FROM bills').fetchone()['m']}
+    js = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')
+    bar = ('<span class="ub" style="font-size:.8rem;white-space:nowrap">%s (%s)</span><form method="post" action="/logout" style="display:inline;flex:none">'
+           '<input type="hidden" name="csrf" value="%s"><button style="background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:9px;padding:.45rem .75rem;font-weight:700;cursor:pointer">Logout</button></form>'
+           % (escape(u['name']), escape(u['emp_id']), session['csrf']))
+    link = '<a href="/admin" style="color:inherit">Admin Panel</a>' if u['role'] == 'admin' else ''
+    h = (SHELL.replace('__DATA__', js).replace('__CSRF__', session['csrf']).replace('__ROLE__', u['role'])
+         .replace('__USERBAR__', bar).replace('__ADMINLINK__', link))
+    return Response(h, mimetype='text/html')
+
+@app.post('/api/kv')
+@need('admin', 'manager', api=True)
+def api_kv():
+    j = request.get_json(silent=True) or {}
+    if j.get('key') not in ('rc_settings', 'rc_menu'): return jsonify(error='bad key'), 400
+    db().execute('INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (j['key'], json.dumps(j.get('value')))); db().commit()
+    return jsonify(ok=1)
+
+def num(x, lo=0, hi=1e9):
+    try: return min(max(float(x), lo), hi)
+    except (TypeError, ValueError): return lo
+
+@app.post('/api/bills')
+@need(api=True)
+def api_bill():
+    u = me(); j = request.get_json(silent=True) or {}
+    items = j.get('items')
+    if not isinstance(items, list) or not items or len(items) > 200 or j.get('cur') not in CURS or not isinstance(j.get('id'), str): return jsonify(error='bad bill'), 400
+    its = [{'id': str(i.get('id', ''))[:30], 'name': str(i.get('name', ''))[:100], 'price': num(i.get('price')), 'qty': int(num(i.get('qty'), 1, 999))} for i in items if isinstance(i, dict)]
+    sub = sum(i['price'] * i['qty'] for i in its)                      # totals are recomputed on the server
+    dv = num(j.get('dval')); d = sub * dv / 100 if j.get('dtype') == 'pct' else dv; d = min(max(d, 0), sub)
+    sp, vp = num(j.get('svcP'), 0, 100), num(j.get('vatP'), 0, 100)
+    after = sub - d; svc = after * sp / 100; vat = (after + svc) * vp / 100; total = round(after + svc + vat, 2); paid = num(j.get('paid'))
+    b = {'id': j['id'][:40], 'date': j.get('date') or '', 'table': str(j.get('table', ''))[:40], 'cust': str(j.get('cust', ''))[:80], 'items': its, 'cur': j['cur'],
+         'dtype': 'pct' if j.get('dtype') == 'pct' else 'amt', 'dval': dv, 'svcP': sp, 'vatP': vp, 'sub': round(sub, 2), 'disc': round(d, 2), 'svc': round(svc, 2), 'vat': round(vat, 2),
+         'total': total, 'pay': str(j.get('pay', 'cash'))[:12], 'paid': paid, 'change': round(paid - total, 2) if paid > total else 0}
+    dbc = db(); no = dbc.execute('SELECT COALESCE(MAX(no),0)+1 n FROM bills').fetchone()['n']; b['no'] = no
+    label = '%s (%s) — %s' % (u['name'], u['emp_id'], u['role'])
+    try:
+        dbc.execute('INSERT INTO bills(cid,no,user_id,user_label,total,cur,pay,tbl,data) VALUES(?,?,?,?,?,?,?,?,?)', (b['id'], no, u['id'], label, total, b['cur'], b['pay'], b['table'], json.dumps(b)))
+        dbc.commit()
+    except sqlite3.IntegrityError: return jsonify(error='duplicate bill'), 409
+    log('bill', u['id'], u['emp_id'], 'bill #%d, %s %.2f' % (no, b['cur'], total))
+    return jsonify(no=no, by=label)
+
+@app.post('/api/bills/delete')
+@need('admin', 'manager', api=True)
+def api_bill_del():
+    u = me(); cid = (request.get_json(silent=True) or {}).get('id', '')
+    r = db().execute('SELECT no,total,cur FROM bills WHERE cid=?', (cid,)).fetchone()
+    if r:
+        db().execute('DELETE FROM bills WHERE cid=?', (cid,)); db().commit()
+        log('bill_deleted', u['id'], u['emp_id'], 'bill #%d, %s %.2f' % (r['no'], r['cur'], r['total']))
+    return jsonify(ok=1)
+
+# ---------- admin ----------
+@app.route('/admin')
+@need('admin')
+def admin():
+    d = db(); uid = request.args.get('u', type=int); day = request.args.get('d', '')
+    users = d.execute("SELECT u.*, m.name mname, m.emp_id memp FROM users u LEFT JOIN users m ON m.id=u.manager_id ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'manager' THEN 1 ELSE 2 END, u.id").fetchall()
+    w, a = [], []
+    if uid: w.append('user_id=?'); a.append(uid)
+    if day: w.append('date(created_at)=?'); a.append(day)
+    bills = d.execute('SELECT * FROM bills' + (' WHERE ' + ' AND '.join(w) if w else '') + ' ORDER BY id DESC LIMIT 300', a).fetchall()
+    summ = d.execute('SELECT user_label, COUNT(*) n, cur, SUM(total) s FROM bills GROUP BY user_id, user_label, cur ORDER BY s DESC').fetchall()
+    acts = d.execute('SELECT a.*, u.name FROM activity a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 300').fetchall()
+    return render_template('admin.html', me=me(), users=users, bills=bills, summ=summ, acts=acts, uid=uid, day=day, msg=request.args.get('msg'))
+
+def back(m): return redirect('/admin?msg=' + m)
+@app.post('/admin/users/create')
+@need('admin')
+def u_create():
+    f = request.form; role = f.get('role'); name = f.get('name', '').strip()[:80]; pw = f.get('password', '')
+    if role not in ('manager', 'employee') or not name or len(pw) < 8: return back('Invalid input (password min 8 chars)')
+    eid = (f.get('emp_id') or '').strip().upper()[:30]
+    if not eid:
+        pre = 'MGR' if role == 'manager' else 'EMP'; n = db().execute('SELECT COUNT(*) c FROM users WHERE role=?', (role,)).fetchone()['c'] + 1
+        while db().execute('SELECT 1 FROM users WHERE emp_id=?', ('%s-%03d' % (pre, n),)).fetchone(): n += 1
+        eid = '%s-%03d' % (pre, n)
+    mid = f.get('manager_id', type=int) if role == 'employee' else None
+    try:
+        db().execute('INSERT INTO users(emp_id,name,role,manager_id,pw_hash) VALUES(?,?,?,?,?)', (eid, name, role, mid, generate_password_hash(pw))); db().commit()
+    except sqlite3.IntegrityError: return back('That ID already exists')
+    log('user_created', me()['id'], me()['emp_id'], eid); return back('Created ' + eid)
+@app.post('/admin/users/<int:i>/<act>')
+@need('admin')
+def u_act(i, act):
+    u = db().execute('SELECT * FROM users WHERE id=?', (i,)).fetchone()
+    if not u or u['id'] == me()['id'] or u['role'] == 'admin': return back('Not allowed')
+    if act == 'toggle': db().execute('UPDATE users SET active=1-active WHERE id=?', (i,))
+    elif act == 'delete': db().execute('DELETE FROM users WHERE id=?', (i,))
+    elif act == 'password':
+        pw = request.form.get('password', '')
+        if len(pw) < 8: return back('Password min 8 chars')
+        db().execute('UPDATE users SET pw_hash=? WHERE id=?', (generate_password_hash(pw), i))
+    else: abort(404)
+    db().commit(); log('user_' + act, me()['id'], me()['emp_id'], u['emp_id']); return back('Done: ' + act + ' ' + u['emp_id'])
+
+if __name__ == '__main__':
+    app.run(debug=False, port=5000)
