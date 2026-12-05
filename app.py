@@ -20,7 +20,7 @@ def _key():
 app = Flask(__name__)
 app.secret_key = _key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
-    SESSION_COOKIE_SECURE=os.environ.get('INSECURE_COOKIES') != '1',   # INSECURE_COOKIES=1 only for local http testing
+    SESSION_COOKIE_SECURE=os.environ.get('INSECURE_COOKIES') != '1',
     PERMANENT_SESSION_LIFETIME=timedelta(minutes=30), MAX_CONTENT_LENGTH=1 << 20)
 
 def init_db():
@@ -45,7 +45,7 @@ button,.btn{background:#e8560c;color:#fff;border:0;border-radius:9px;padding:.55
 .box button{width:100%;margin-top:14px}.b2{background:#261e18;border:1px solid #34291f}.bd{background:#7f1d1d}.err,.msg{padding:.5rem .7rem;border-radius:8px;margin:8px 0;background:rgba(239,68,68,.15);color:#fca5a5}.msg{background:rgba(62,207,142,.12);color:#86efac}
 footer{text-align:center;margin-top:16px;font-size:.78rem}footer a{color:#9a8b7e}.w{max-width:1250px;margin:0 auto;padding:14px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#e8560c;padding:.7rem 1rem}
 .card{background:#1d1713;border:1px solid #34291f;border-radius:12px;padding:14px;margin-bottom:14px;overflow:auto}table{width:100%;border-collapse:collapse;font-size:.88rem}th{text-align:left;color:#9a8b7e;font-weight:500;padding:5px 7px;white-space:nowrap}
-td{padding:5px 7px;border-top:1px solid #34291f;vertical-align:middle}.g{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}form.i{display:inline-flex;gap:4px}form.i input{width:9rem;padding:.3rem .5rem}
+td{padding:5px 7px;border-top:1px solid #34291f;vertical-align:middle}.g{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end}form.i{display:inline-flex;gap:4px;margin-right:4px}form.i input{width:8rem;padding:.3rem .5rem}
 .tag{padding:1px 8px;border-radius:99px;background:#261e18;border:1px solid #34291f;font-size:.78rem}.off{opacity:.5}"""
 @app.context_processor
 def _ctx(): return dict(css=CSS, csrf=session.get('csrf', ''))
@@ -151,7 +151,7 @@ def api_bill():
     items = j.get('items')
     if not isinstance(items, list) or not items or len(items) > 200 or j.get('cur') not in CURS or not isinstance(j.get('id'), str): return jsonify(error='bad bill'), 400
     its = [{'id': str(i.get('id', ''))[:30], 'name': str(i.get('name', ''))[:100], 'price': num(i.get('price')), 'qty': int(num(i.get('qty'), 1, 999))} for i in items if isinstance(i, dict)]
-    sub = sum(i['price'] * i['qty'] for i in its)                      # totals are recomputed on the server
+    sub = sum(i['price'] * i['qty'] for i in its)
     dv = num(j.get('dval')); d = sub * dv / 100 if j.get('dtype') == 'pct' else dv; d = min(max(d, 0), sub)
     sp, vp = num(j.get('svcP'), 0, 100), num(j.get('vatP'), 0, 100)
     after = sub - d; svc = after * sp / 100; vat = (after + svc) * vp / 100; total = round(after + svc + vat, 2); paid = num(j.get('paid'))
@@ -217,6 +217,15 @@ def u_act(i, act):
         pw = request.form.get('password', '')
         if len(pw) < 8: return back('Password min 8 chars')
         db().execute('UPDATE users SET pw_hash=? WHERE id=?', (generate_password_hash(pw), i))
+    elif act == 'emp_id':
+        nid = (request.form.get('emp_id') or '').strip()[:30]
+        if not nid: return back('ID cannot be empty')
+        try:
+            db().execute('UPDATE users SET emp_id=? WHERE id=?', (nid, i))
+        except sqlite3.IntegrityError:
+            return back('That ID already exists')
+        db().commit(); log('user_id_changed', me()['id'], me()['emp_id'], u['emp_id'] + ' -> ' + nid)
+        return back('Changed ID to ' + nid)
     elif u['id'] == me()['id'] or u['role'] == 'admin':
         return back('Not allowed')
     elif act == 'toggle': db().execute('UPDATE users SET active=1-active WHERE id=?', (i,))
