@@ -6,9 +6,13 @@
 <div class="card"><h2>ব্যবহারকারী ও আইডি / Users &amp; IDs</h2><table><tr><th>ID (লগইন)</th><th>নাম</th><th>Role</th><th>ম্যানেজার (ID)</th><th>Last login</th><th>Status</th><th>Actions</th></tr>
 {% for u in users %}<tr class="{{ '' if u.active else 'off' }}"><td><b>{{ u.emp_id }}</b></td><td>{{ u.name }}</td><td><span class="tag">{{ u.role }}</span></td>
 <td>{% if u.mname %}{{ u.mname }} ({{ u.memp }}){% else %}—{% endif %}</td><td>{% if u.last_login %}<time data-u="{{ u.last_login }}">{{ u.last_login }}</time>{% else %}—{% endif %}</td><td>{{ 'Active' if u.active else 'Disabled' }}</td>
-<td>{% if u.role != 'admin' %}<form class="i" method="post" action="/admin/users/{{ u.id }}/password"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" type="password" placeholder="New password" minlength="8" required><button class="b2">Reset</button></form>
+<td>
+<form class="i" method="post" action="/admin/users/{{ u.id }}/password"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="password" type="password" placeholder="New password" minlength="8" required><button class="b2">Reset</button></form>
+{% if u.role != 'admin' %}
 <form class="i" method="post" action="/admin/users/{{ u.id }}/toggle"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="b2">{{ 'Disable' if u.active else 'Enable' }}</button></form>
-<form class="i" method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Delete {{ u.emp_id }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bd">Delete</button></form>{% endif %}</td></tr>{% endfor %}</table>
+<form class="i" method="post" action="/admin/users/{{ u.id }}/delete" onsubmit="return confirm('Delete {{ u.emp_id }}?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bd">Delete</button></form>
+{% endif %}
+</td></tr>{% endfor %}</table>
 <h2 style="margin-top:16px">নতুন ইউজার / New user</h2><form method="post" action="/admin/users/create" class="g" autocomplete="off"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div><label>নাম</label><input name="name" required></div><div><label>ID (ফাঁকা = অটো)</label><input name="emp_id" placeholder="EMP-001"></div>
 <div><label>Role</label><select name="role"><option value="employee">employee</option><option value="manager">manager</option></select></div>
